@@ -34,15 +34,16 @@ def test_real_metro_roadcast_for_recorded_station_data():
     station = make_station()
     observations = RoadWeatherObservationMeasureCollection(load_observation_measures(station))
 
-    entries = RoadWeatherModel().compute_data(observations, str(DATA_DIR / "forecast_101.xml"), RW_FORECAST_START,
+    forecast = RoadWeatherModel().compute_data(observations, str(DATA_DIR / "forecast_101.xml"), RW_FORECAST_START,
                                               station)
 
-    assert len(entries) == road_weather_model.ROAD_WEATHER_NUM_FORECASTS
-    assert {e.conf_level for e in entries} <= {"0", "1"}
-    assert {e.entry_value for e in entries} <= {c.value for c in RoadConditions}
+    steps = forecast.steps
+    assert len(steps) == road_weather_model.ROAD_WEATHER_NUM_FORECASTS
+    assert forecast.conf_level in (0, 1)
+    assert {s.condition for s in steps} <= {c.value for c in RoadConditions}
     # roadcast starts at the forecast start (2024-08-27 21:00 UTC) and runs hourly
-    assert entries[0].valid_time.utcoffset().total_seconds() == 0
-    assert datetime(2024, 8, 27, 21, 0, tzinfo=timezone.utc) < entries[0].valid_time <= datetime(
+    assert steps[0].valid_time.utcoffset().total_seconds() == 0
+    assert datetime(2024, 8, 27, 21, 0, tzinfo=timezone.utc) < steps[0].valid_time <= datetime(
         2024, 8, 27, 23, 0, tzinfo=timezone.utc)
-    assert {b.valid_time - a.valid_time for a, b in zip(entries, entries[1:])} == {
-        entries[1].valid_time - entries[0].valid_time}
+    assert {b.valid_time - a.valid_time for a, b in zip(steps, steps[1:])} == {
+        steps[1].valid_time - steps[0].valid_time}

@@ -14,10 +14,9 @@ from common.cache.computation_checkpoint import ComputationCheckpointCache, Comp
 from common.connector.collector import ConnectorCollector
 from common.connector.common import ODHBaseConnector
 from common.data_model import Station, RoadWeatherObservationMeasureCollection, Provenance, DataType, MeasureCollection
-from common.data_model.roadcast import RoadCastMeasure, RoadCastEntry, RoadCastMeasureCollection, RoadCastClass, \
-    RoadCastTypeClass, ExtendedRoadCastEntry
+from common.data_model.roadcast import RoadCastMeasure, RoadCastEntry, RoadCastMeasureCollection, RoadCastForecast
 from common.manager.station import StationManager
-from common.settings import TMP_DIR, PERIOD_1SEC
+from common.settings import TMP_DIR
 from road_weather.manager._forecast import Forecast
 from road_weather.model.road_weather_model import RoadWeatherModel
 
@@ -47,9 +46,6 @@ class RoadWeatherManager(StationManager):
 
     def get_output_connector(self) -> ODHBaseConnector:
         return self._connector_collector.road_weather_forecast
-
-    def get_output_additional_connector(self) -> ODHBaseConnector:
-        return self._connector_collector.road_weather_conf_level
 
     def _get_manager_code(self) -> str:
         return TrafficManagerClass.ROAD_WEATHER.name
@@ -130,10 +126,12 @@ class RoadWeatherManager(StationManager):
             ))
 
     def _download_data_and_compute(self, station: Station, forecast_filename: str,
-                                   forecast_start: datetime) -> List[ExtendedRoadCastEntry]:
+                                   forecast_start: datetime) -> Optional[RoadCastForecast]:
         """
         Download the observations around the forecast start and compute the road condition forecast, keeping only the
-        entries after the latest observation (ODH does not accept data older than the latest available).
+        steps after the latest observation.
+
+        :return: The forecast, or None if it cannot be computed or has no step left.
         """
 
         start_date, to_date = self._compute_observation_start_end_dates(forecast_start)
@@ -141,32 +139,32 @@ class RoadWeatherManager(StationManager):
         observation_times = [item.valid_time for item in observation_data.get_entries()]
         if not observation_times:
             logger.warning(f"No observations available for station [{station.code}], unable to compute road condition")
-            return []
+            return None
         max_observation_time = max(observation_times)
         if max_observation_time <= forecast_start:
             # METRo requires the first forecast to be before the last observation
             logger.warning(f"Latest observation of station [{station.code}] ({max_observation_time.isoformat()}) is not "
                            f"after the forecast start ({forecast_start.isoformat()}), skipping")
-            return []
+            return None
 
         try:
             res = RoadWeatherModel().compute_data(observation_data, forecast_filename, forecast_start, station)
         except ValueError as e:
             # METRo requires some valid observations, which may become available later
             logger.warning(f"Observations of station [{station.code}] not suitable for METRo, skipping: {e}")
-            return []
-        logger.info(f"Received {len(res)} records from road weather WS")
-        res = [item for item in res if item.valid_time > max_observation_time]
-        logger.info(f"Remaining with {len(res)} records from road weather WS once filter on date "
+            return None
+        logger.info(f"Received {len(res.steps)} forecast steps from road weather WS")
+        res.steps = [step for step in res.steps if step.valid_time > max_observation_time]
+        logger.info(f"Remaining with {len(res.steps)} forecast steps once filter on date "
                     f"{max_observation_time} is applied")
-        return res
+        return res if res.steps else None
 
     def run_computation_for_single_station(self, station: Station) -> int:
         """
         Run the computation for a single station, if a forecast more recent than the last processed one is available.
 
         :param station: The station, with `wrf_code` set.
-        :return: The number of entries uploaded.
+        :return: The number of forecast steps uploaded (in a single record).
         """
         if not station or not station.wrf_code:
             logger.error(f"Cannot compute road condition on a station without WRF code: [{station}]")
@@ -180,26 +178,13 @@ class RoadWeatherManager(StationManager):
                             f"(checkpoint [{last_processed.isoformat()}]), skipping")
                 return 0
 
-            entries = self._download_data_and_compute(station, forecast_filename, forecast_start)
-            if not entries:
+            forecast = self._download_data_and_compute(station, forecast_filename, forecast_start)
+            if not forecast:
                 return 0
-            self._upload_data(entries)
-
-            # reading entries, extracts the confidence level and creates a dedicated entry
-            reference_entry = entries[0]
-            if reference_entry.conf_level is not None:
-                entry = RoadCastEntry(
-                    station=reference_entry.station,
-                    valid_time=reference_entry.valid_time,
-                    roadcast_class=RoadCastClass.ROADCAST,
-                    entry_class=RoadCastTypeClass.RW_FORECAST_CONF_LEVEL,
-                    entry_value=reference_entry.conf_level,
-                    period=PERIOD_1SEC
-                )
-                self._upload_data([entry], self.get_output_additional_connector())
+            self._upload_data([forecast.to_entry()])
 
             self._set_checkpoint(station, forecast_start)
-            return len(entries)
+            return len(forecast.steps)
         finally:
             if os.path.exists(forecast_filename):
                 os.remove(forecast_filename)

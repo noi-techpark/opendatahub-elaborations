@@ -10,13 +10,13 @@ import subprocess
 import tempfile
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import List, Optional
+from typing import List
 from xml.etree import ElementTree
 
 import pandas as pd
 
 from common.data_model import RoadWeatherObservationMeasureCollection, Station
-from common.data_model.roadcast import RoadCastEntry, RoadCastTypeClass, RoadCastClass, ExtendedRoadCastEntry
+from common.data_model.roadcast import RoadCastForecast, RoadCastStep
 from road_weather.model.observations import Observations
 from common.settings import TMP_DIR, METRO_PYTHON, METRO_BIN, METRO_PARAMETERS_DIR, ROAD_WEATHER_NUM_FORECASTS, \
     ROAD_WEATHER_MINUTES_BETWEEN_FORECASTS
@@ -55,7 +55,7 @@ class RoadWeatherModel:
     def compute_data(self, observation: RoadWeatherObservationMeasureCollection,
                      forecast_filename: str,  # TODO: change with RoadWeatherForecastMeasureCollection
                      forecast_start: datetime,
-                     station: Station) -> List[ExtendedRoadCastEntry]:
+                     station: Station) -> RoadCastForecast:
         """
         Compute the road condition for the given station.
 
@@ -63,12 +63,12 @@ class RoadWeatherModel:
         :param forecast_filename: The forecast file name
         :param forecast_start: The forecast start
         :param station: The road weather station, with `wrf_code` set
-        :return: The list of road conditions
+        :return: The forecast of the run: the road conditions of the steps and the confidence level
         :raise: ValueError if the observations are not enough for METRo, CalledProcessError if METRo fails
         """
         obs = Observations(self._get_observations_dataframe(observation), station.wrf_code)
         obs.process()
-        conf_level = str(obs.conf_level)
+        conf_level = int(obs.conf_level)
         logger.info(f"Computing road condition for station [{station.code}], confidence level {conf_level}")
 
         with tempfile.TemporaryDirectory(dir=TMP_DIR) as work_dir:
@@ -81,13 +81,7 @@ class RoadWeatherModel:
             with open(roadcast_filename, "rb") as f:
                 roadcast = f.read()
 
-        entries = []
-        for entry in self.parse_roadcast(roadcast, station):
-            extended_entry = ExtendedRoadCastEntry(entry.station, entry.valid_time, entry.roadcast_class,
-                                                   entry.entry_class, entry.entry_value, entry.period)
-            extended_entry.set_conf_level(conf_level)
-            entries.append(extended_entry)
-        return entries
+        return RoadCastForecast(station, forecast_start, conf_level, self.parse_roadcast(roadcast))
 
     @staticmethod
     def _get_observations_dataframe(observation: RoadWeatherObservationMeasureCollection) -> pd.DataFrame:
@@ -136,11 +130,11 @@ class RoadWeatherModel:
             raise
 
     @staticmethod
-    def parse_roadcast(roadcast: bytes, station: Station) -> List[RoadCastEntry]:
+    def parse_roadcast(roadcast: bytes) -> List[RoadCastStep]:
         """
         Parse the roadcast XML produced by METRo.
 
-        The roadcast has one prediction every few minutes (UTC); one entry is generated for each of the
+        The roadcast has one prediction every few minutes (UTC); one step is generated for each of the
         ROAD_WEATHER_NUM_FORECASTS forecast steps, ROAD_WEATHER_MINUTES_BETWEEN_FORECASTS minutes apart, starting
         from the first roadcast time. Steps beyond the roadcast horizon are skipped.
         """
@@ -157,26 +151,13 @@ class RoadWeatherModel:
             raise ValueError("No predictions found in the roadcast")
         min_roadcast_time = min(rc_by_datetime)
 
-        out_entries = []
+        steps = []
         for step in range(1, ROAD_WEATHER_NUM_FORECASTS + 1):
             minutes = step * ROAD_WEATHER_MINUTES_BETWEEN_FORECASTS
             roadcast_time = min_roadcast_time + timedelta(minutes=minutes)
-
-            entry_class = RoadCastTypeClass.get_by_suffix(str(minutes))
-            if entry_class is None:
-                logger.warning(f"No data type defined for a forecast at {minutes} minutes, skipping")
+            condition = rc_by_datetime.get(roadcast_time)
+            if condition is None:
+                logger.debug(f"No road condition at {roadcast_time}, skipping")
                 continue
-            entry_value = rc_by_datetime.get(roadcast_time)
-            if entry_value is None:
-                logger.debug(f"No road condition for [{station.code}] at {roadcast_time}, skipping")
-                continue
-
-            out_entries.append(RoadCastEntry(
-                station=station,
-                valid_time=roadcast_time,
-                roadcast_class=RoadCastClass.ROADCAST,
-                entry_class=entry_class,
-                entry_value=entry_value,
-                period=minutes * 60  # the lead time in seconds, as the forecasts have always been stored
-            ))
-        return out_entries
+            steps.append(RoadCastStep(valid_time=roadcast_time, lead_minutes=minutes, condition=condition))
+        return steps

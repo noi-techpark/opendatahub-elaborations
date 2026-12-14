@@ -38,7 +38,8 @@ def _checkpoint(checkpoint_cache, station) -> datetime:
     return checkpoint.checkpoint_dt if checkpoint else None
 
 
-def test_computes_and_uploads_forecast_and_conf_level(manager, connectors, checkpoint_cache, tmp_dir, fake_metro):
+def test_computes_and_uploads_a_single_forecast_record_with_confidence(manager, connectors, checkpoint_cache,
+                                                                       tmp_dir, fake_metro):
     station = make_station()
 
     n = manager.run_computation_for_single_station(station)
@@ -46,20 +47,16 @@ def test_computes_and_uploads_forecast_and_conf_level(manager, connectors, check
     # 45 forecasts, hourly from 22:20 UTC; the recorded observations last until 04:46 of the next day, so the first
     # 7 forecasts are already covered by observations and are not uploaded
     assert n == road_weather_model.ROAD_WEATHER_NUM_FORECASTS - 7
-    forecast = connectors.road_weather_forecast.posted_measures
-    assert len(forecast) == n
-    assert {m.station.code for m in forecast} == {RW_STATION_CODE}
-    assert {m.data_type.name.split("-")[0] for m in forecast} == {"ROADCAST"}
-    assert len({m.data_type.name for m in forecast}) == n  # one data type per forecast step
-    assert all(isinstance(m.value, str) and m.value for m in forecast)
-    assert {m.period for m in forecast if m.data_type.name.endswith("FORECAST_1200")} == {72000}
-    assert all(m.provenance.provenance_id == "prov-new" for m in forecast)
-
-    conf = connectors.road_weather_conf_level.posted_measures
-    assert len(conf) == 1
-    assert conf[0].data_type.name.endswith("RW_FORECAST_CONF_LEVEL")
-    assert conf[0].value == "0"  # the recorded observations lack data
-    assert conf[0].period == 1
+    (measure,) = connectors.road_weather_forecast.posted_measures
+    assert measure.station.code == RW_STATION_CODE
+    assert measure.data_type.name.endswith("ROADCAST-RW_FORECAST")
+    assert measure.valid_time == RW_FORECAST_START  # the run, not the forecast steps
+    assert measure.period == 1
+    assert measure.provenance.provenance_id == "prov-new"
+    assert measure.value["confidence"] == 0  # the recorded observations lack data
+    assert len(measure.value["forecasts"]) == n
+    assert all(f["condition"] for f in measure.value["forecasts"])
+    assert measure.value["forecasts"][0]["lead_minutes"] == 8 * road_weather_model.ROAD_WEATHER_MINUTES_BETWEEN_FORECASTS
 
     assert connectors.road_weather_forecast.posted_data_types  # data types are created
     assert _checkpoint(checkpoint_cache, station) == RW_FORECAST_START
@@ -75,12 +72,12 @@ def test_observation_window_follows_forecast_start_in_utc(manager, connectors, f
 
 
 def test_only_forecasts_after_latest_observation_are_uploaded(manager, connectors, fake_metro):
-    # observations until 2024-08-28 04:46 UTC: ODH refuses data older than the latest one, so the forecasts
-    # of the first hours are dropped
+    # observations until 2024-08-28 04:46 UTC: the forecast steps of the first hours are dropped
     manager.run_computation_for_single_station(make_station())
 
-    valid_times = [m.valid_time for m in connectors.road_weather_forecast.posted_measures]
-    assert min(valid_times) > datetime(2024, 8, 28, 4, 46, tzinfo=timezone.utc)
+    (measure,) = connectors.road_weather_forecast.posted_measures
+    step_times = [f["time"] for f in measure.value["forecasts"]]
+    assert min(step_times) > "2024-08-28T04:46:00Z"
 
 
 def test_forecast_already_processed_is_skipped(manager, connectors, fake_metro):

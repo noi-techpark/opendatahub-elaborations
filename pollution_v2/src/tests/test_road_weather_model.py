@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import json
 import os
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -11,37 +12,35 @@ import pandas as pd
 import pytest
 
 from common.data_model import RoadWeatherObservationMeasureCollection
-from common.data_model.roadcast import RoadCastClass, RoadCastTypeClass
+from common.data_model.roadcast import RoadCastClass, RoadCastForecast, RoadCastTypeClass
 from road_weather.manager._forecast import Forecast
 from road_weather.model import road_weather_model
 from road_weather.model.road_weather_model import RoadWeatherModel, RoadConditions
 
-from tests.conftest import (DATA_DIR, RW_FORECAST_START, RW_STATION_CODE, RW_WRF_CODE, load_observation_measures,
+from tests.conftest import (DATA_DIR, RW_FORECAST_START, RW_WRF_CODE, load_observation_measures,
                             make_station, recorded_roadcast)
 
 
 # --- roadcast parsing -------------------------------------------------------------------------------------------
 
-def test_parse_roadcast_generates_one_entry_per_forecast_step():
-    entries = RoadWeatherModel.parse_roadcast(recorded_roadcast(), make_station())
+def test_parse_roadcast_generates_one_step_per_forecast_step():
+    steps = RoadWeatherModel.parse_roadcast(recorded_roadcast())
 
-    assert len(entries) == road_weather_model.ROAD_WEATHER_NUM_FORECASTS
-    assert [e.entry_class for e in entries] == [
-        RoadCastTypeClass.get_by_suffix(str(i * road_weather_model.ROAD_WEATHER_MINUTES_BETWEEN_FORECASTS))
+    assert len(steps) == road_weather_model.ROAD_WEATHER_NUM_FORECASTS
+    assert [s.lead_minutes for s in steps] == [
+        i * road_weather_model.ROAD_WEATHER_MINUTES_BETWEEN_FORECASTS
         for i in range(1, road_weather_model.ROAD_WEATHER_NUM_FORECASTS + 1)]
-    assert all(e.roadcast_class == RoadCastClass.ROADCAST for e in entries)
-    assert all(e.station.code == RW_STATION_CODE for e in entries)
 
 
 def test_parse_roadcast_times_are_utc_and_hourly_after_the_first_roadcast():
-    entries = RoadWeatherModel.parse_roadcast(recorded_roadcast(), make_station())
+    steps = RoadWeatherModel.parse_roadcast(recorded_roadcast())
 
     # the first prediction of the recorded roadcast is 2024-08-27T21:20Z, in UTC. It must not be relabelled with
     # the local timezone, which would shift every forecast by one or two hours
-    first = entries[0]
+    first = steps[0]
     assert first.valid_time == datetime(2024, 8, 27, 22, 20, tzinfo=timezone.utc)
     assert first.valid_time.utcoffset() == timedelta(0)
-    assert [b.valid_time - a.valid_time for a, b in zip(entries, entries[1:])] == [timedelta(hours=1)] * 44
+    assert [b.valid_time - a.valid_time for a, b in zip(steps, steps[1:])] == [timedelta(hours=1)] * 44
 
 
 def test_parse_roadcast_maps_road_conditions():
@@ -51,48 +50,45 @@ def test_parse_roadcast_maps_road_conditions():
     rc = xml.index("<rc>", first)
     xml = xml[:rc] + "<rc>3</rc>" + xml[rc + len("<rc>1</rc>"):]
 
-    entries = RoadWeatherModel.parse_roadcast(xml.encode(), make_station())
+    steps = RoadWeatherModel.parse_roadcast(xml.encode())
 
-    assert entries[0].entry_value == RoadConditions.RC3.value == "Ice / snow on the road"
-    assert {e.entry_value for e in entries[1:]} <= {c.value for c in RoadConditions}
-
-
-def test_parse_roadcast_period_is_the_lead_time_in_seconds():
-    # this is how the forecasts are stored in ODH since the first version (e.g. forecast-1200 has period 72000)
-    entries = RoadWeatherModel.parse_roadcast(recorded_roadcast(), make_station())
-    assert [e.period for e in entries[:3]] == [3600, 7200, 10800]
-    assert entries[19].entry_class == RoadCastTypeClass.RW_FORECAST_1200 and entries[19].period == 72000
+    assert steps[0].condition == RoadConditions.RC3.value == "Ice / snow on the road"
+    assert {s.condition for s in steps[1:]} <= {c.value for c in RoadConditions}
 
 
 def test_parse_roadcast_skips_steps_beyond_the_horizon(monkeypatch):
     monkeypatch.setattr(road_weather_model, "ROAD_WEATHER_NUM_FORECASTS", 200)
     monkeypatch.setattr(road_weather_model, "ROAD_WEATHER_MINUTES_BETWEEN_FORECASTS", 30)
-    entries = RoadWeatherModel.parse_roadcast(recorded_roadcast(), make_station())
+    steps = RoadWeatherModel.parse_roadcast(recorded_roadcast())
     # the recorded roadcast ends on 2024-08-30T00:00, the forecast steps further than that carry no value and are skipped
-    assert entries
-    assert max(e.valid_time for e in entries) <= datetime(2024, 8, 30, 0, 0, tzinfo=timezone.utc)
-    assert all(e.entry_value is not None for e in entries)
-
-
-def test_parse_roadcast_ignores_steps_without_data_type(monkeypatch):
-    # forecast-2940 and following are not defined as data types
-    monkeypatch.setattr(road_weather_model, "ROAD_WEATHER_NUM_FORECASTS", 60)
-    entries = RoadWeatherModel.parse_roadcast(recorded_roadcast(), make_station())
-    assert all(e.entry_class is not None for e in entries)
-    assert len(entries) == 48
+    assert steps
+    assert max(s.valid_time for s in steps) <= datetime(2024, 8, 30, 0, 0, tzinfo=timezone.utc)
+    assert all(s.condition is not None for s in steps)
 
 
 def test_parse_roadcast_without_predictions_fails():
     xml = b"<roadcast><header/><prediction-list/></roadcast>"
     with pytest.raises(ValueError):
-        RoadWeatherModel.parse_roadcast(xml, make_station())
+        RoadWeatherModel.parse_roadcast(xml)
 
 
 def test_parse_roadcast_accepts_response_with_xml_declaration():
     # this is how the web service serializes the roadcast
     xml = b"<?xml version='1.0' encoding='utf8'?>\n" + recorded_roadcast().split(b"?>", 1)[-1]
-    entries = RoadWeatherModel.parse_roadcast(xml, make_station())
-    assert entries
+    assert RoadWeatherModel.parse_roadcast(xml)
+
+
+def test_forecast_entry_is_a_single_json_record_timestamped_with_the_forecast_start():
+    steps = RoadWeatherModel.parse_roadcast(recorded_roadcast())
+    entry = RoadCastForecast(make_station(), RW_FORECAST_START, 1, steps).to_entry()
+
+    assert entry.valid_time == RW_FORECAST_START
+    assert entry.roadcast_class == RoadCastClass.ROADCAST and entry.entry_class == RoadCastTypeClass.RW_FORECAST
+    assert entry.entry_value["confidence"] == 1
+    assert entry.entry_value["forecasts"][0] == {
+        "time": "2024-08-27T22:20:00Z", "lead_minutes": 60, "condition": steps[0].condition}
+    assert [f["lead_minutes"] for f in entry.entry_value["forecasts"]] == [s.lead_minutes for s in steps]
+    json.dumps(entry.entry_value)  # serializable as is
 
 
 # --- observations -----------------------------------------------------------------------------------------------
@@ -182,8 +178,8 @@ def _observations():
     return RoadWeatherObservationMeasureCollection(load_observation_measures(make_station()))
 
 
-def test_compute_data_runs_metro_with_inputs_and_returns_entries(fake_metro, tmp_dir):
-    entries = RoadWeatherModel().compute_data(_observations(), str(DATA_DIR / "forecast_101.xml"),
+def test_compute_data_runs_metro_with_inputs_and_returns_forecast(fake_metro, tmp_dir):
+    forecast = RoadWeatherModel().compute_data(_observations(), str(DATA_DIR / "forecast_101.xml"),
                                               RW_FORECAST_START, make_station())
 
     (args,) = fake_metro.calls
@@ -193,9 +189,10 @@ def test_compute_data_runs_metro_with_inputs_and_returns_entries(fake_metro, tmp
     assert os.path.exists(option("--input-station"))
     assert option("--roadcast-start-date") == "2024-08-27T21:00"
 
-    assert len(entries) == road_weather_model.ROAD_WEATHER_NUM_FORECASTS
+    assert len(forecast.steps) == road_weather_model.ROAD_WEATHER_NUM_FORECASTS
+    assert forecast.forecast_start == RW_FORECAST_START
     # the confidence level is 0 if the observations lack data (the recorded ones do), 1 otherwise
-    assert {e.conf_level for e in entries} == {"0"}
+    assert forecast.conf_level == 0
     assert list(tmp_dir.iterdir()) == []  # inputs and outputs of METRo removed
 
 

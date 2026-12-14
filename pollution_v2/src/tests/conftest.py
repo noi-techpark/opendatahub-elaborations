@@ -91,7 +91,6 @@ class FakeConnectorCollector:
     def __init__(self, observations: FakeConnector = None):
         self.road_weather_observation = observations or FakeConnector()
         self.road_weather_forecast = FakeConnector()
-        self.road_weather_conf_level = FakeConnector()
 
 
 FAKE_METRO_SCRIPT = """

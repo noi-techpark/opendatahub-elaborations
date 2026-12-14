@@ -9,8 +9,6 @@ from common.connector.pollution_dispersal import PollutionDispersalODHConnector
 from common.data_model.history import HistoryMeasure, HistoryMeasureType
 from common.data_model.pollution import PollutionMeasure
 from common.data_model.road_weather import (
-    RoadWeatherConfLevelMeasure,
-    RoadWeatherConfLevelMeasureType,
     RoadWeatherForecastMeasure,
     RoadWeatherForecastMeasureType,
     RoadWeatherObservationMeasure,
@@ -51,7 +49,6 @@ class ConnectorCollector:
                  pollution: ODHBaseConnector,
                  road_weather_observation: ODHBaseConnector,
                  road_weather_forecast: ODHBaseConnector,
-                 road_weather_conf_level: ODHBaseConnector,
                  weather: ODHBaseConnector,
                  pollution_dispersal: PollutionDispersalODHConnector) -> None:
         self.traffic = traffic
@@ -60,7 +57,6 @@ class ConnectorCollector:
         self.pollution = pollution
         self.road_weather_observation = road_weather_observation
         self.road_weather_forecast = road_weather_forecast
-        self.road_weather_conf_level = road_weather_conf_level
         self.weather = weather
         self.pollution_dispersal = pollution_dispersal
 
@@ -130,14 +126,6 @@ class ConnectorCollector:
                 period=PERIOD_1SEC,
                 build_station=Station.from_odh_repr,
                 build_measure=RoadWeatherForecastMeasure.from_odh_repr,
-                **common_kwargs,
-            ),
-            road_weather_conf_level=ODHBaseConnector(
-                station_type="RWISstation",
-                measure_types=[mt.value for mt in RoadWeatherConfLevelMeasureType],
-                period=PERIOD_1SEC,
-                build_station=Station.from_odh_repr,
-                build_measure=RoadWeatherConfLevelMeasure.from_odh_repr,
                 **common_kwargs,
             ),
             weather=ODHBaseConnector(
