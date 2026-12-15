@@ -56,6 +56,10 @@ and m.timeseries_id = b.timeseries_id;
 
 -- TIMESERIES AND TYPES
 
+delete from timeseries_stats ts
+using tmp_delete b
+where ts.timeseries_id = b.timeseries_id;
+
 delete from timeseries ts
 using tmp_delete b
 where ts.id = b.timeseries_id;

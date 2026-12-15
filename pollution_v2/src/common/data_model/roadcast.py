@@ -33,6 +33,7 @@ class RoadCastStep:
     valid_time: datetime
     lead_minutes: int
     condition: str
+    metro_code: int
 
 
 @dataclass
@@ -76,6 +77,7 @@ class RoadCastForecast:
                     "time": step.valid_time.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                     "lead_minutes": step.lead_minutes,
                     "condition": step.condition,
+                    "metro_code": step.metro_code,
                 } for step in self.steps],
             },
             period=PERIOD_1SEC

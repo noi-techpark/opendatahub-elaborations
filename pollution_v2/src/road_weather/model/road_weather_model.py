@@ -145,8 +145,10 @@ class RoadWeatherModel:
             roadcast_time = prediction_element.findtext("roadcast-time")
             rc = prediction_element.findtext("rc")
             if roadcast_time and rc:
-                rc_by_datetime[datetime.strptime(roadcast_time.strip(), ROADCAST_TIME_FORMAT)] = (
-                    RoadConditions.get_enum_member_value(f"RC{rc.strip()}"))
+                condition = RoadConditions.get_enum_member_value(f"RC{rc.strip()}")
+                if condition is not None:
+                    rc_by_datetime[datetime.strptime(roadcast_time.strip(), ROADCAST_TIME_FORMAT)] = (
+                        int(rc.strip()), condition)
         if not rc_by_datetime:
             raise ValueError("No predictions found in the roadcast")
         min_roadcast_time = min(rc_by_datetime)
@@ -155,9 +157,9 @@ class RoadWeatherModel:
         for step in range(1, ROAD_WEATHER_NUM_FORECASTS + 1):
             minutes = step * ROAD_WEATHER_MINUTES_BETWEEN_FORECASTS
             roadcast_time = min_roadcast_time + timedelta(minutes=minutes)
-            condition = rc_by_datetime.get(roadcast_time)
-            if condition is None:
+            rc = rc_by_datetime.get(roadcast_time)
+            if rc is None:
                 logger.debug(f"No road condition at {roadcast_time}, skipping")
                 continue
-            steps.append(RoadCastStep(valid_time=roadcast_time, lead_minutes=minutes, condition=condition))
+            steps.append(RoadCastStep(valid_time=roadcast_time, lead_minutes=minutes, condition=rc[1], metro_code=rc[0]))
         return steps

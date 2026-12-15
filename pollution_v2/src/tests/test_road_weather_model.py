@@ -86,7 +86,9 @@ def test_forecast_entry_is_a_single_json_record_timestamped_with_the_forecast_st
     assert entry.roadcast_class == RoadCastClass.ROADCAST and entry.entry_class == RoadCastTypeClass.RW_FORECAST
     assert entry.entry_value["confidence"] == 1
     assert entry.entry_value["forecasts"][0] == {
-        "time": "2024-08-27T22:20:00Z", "lead_minutes": 60, "condition": steps[0].condition}
+        "time": "2024-08-27T22:20:00Z", "lead_minutes": 60, "condition": steps[0].condition,
+        "metro_code": steps[0].metro_code}
+    assert all(RoadConditions[f"RC{f['metro_code']}"].value == f["condition"] for f in entry.entry_value["forecasts"])
     assert [f["lead_minutes"] for f in entry.entry_value["forecasts"]] == [s.lead_minutes for s in steps]
     json.dumps(entry.entry_value)  # serializable as is
 
