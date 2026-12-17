@@ -50,15 +50,41 @@ def insert_occupancy(conn: sqlite3.Connection, scode: str, points: list[OccPoint
         )
 
 
-def occupancy_map(conn: sqlite3.Connection, scode: str, from_ts: datetime, to_ts: datetime) -> dict[int, float]:
-    """Keyed by unix timestamp, for O(1) lag lookups while building feature
-    rows.
+GRID_SECONDS = 300
+
+
+def occupancy_map(
+    conn: sqlite3.Connection, scode: str, from_ts: datetime, to_ts: datetime, hold_seconds: int = 7200
+) -> dict[int, float]:
+    """Resamples the raw samples onto a GRID_SECONDS-aligned grid, keyed by
+    unix timestamp for O(1) lag lookups while building feature rows. Stations
+    report at different (or irregular) periods, so each grid point takes the
+    latest sample at or before it, as long as that sample is at most
+    hold_seconds old; past that the value is considered unknown and the grid
+    point is omitted.
     """
+    start = _to_unix(from_ts) // GRID_SECONDS * GRID_SECONDS
+    end = _to_unix(to_ts) // GRID_SECONDS * GRID_SECONDS
+
+    # the sample in effect at the start of the window may predate it
+    carry = conn.execute(
+        "SELECT ts, value FROM occupancy WHERE scode = ? AND ts <= ? ORDER BY ts DESC LIMIT 1",
+        (scode, start),
+    ).fetchone()
     rows = conn.execute(
-        "SELECT ts, value FROM occupancy WHERE scode = ? AND ts BETWEEN ? AND ?",
-        (scode, _to_unix(from_ts), _to_unix(to_ts)),
+        "SELECT ts, value FROM occupancy WHERE scode = ? AND ts > ? AND ts <= ? ORDER BY ts",
+        (scode, start, end + GRID_SECONDS - 1),
     ).fetchall()
-    return {r[0]: r[1] for r in rows}
+    samples = ([carry] if carry else []) + rows
+
+    out: dict[int, float] = {}
+    i = -1  # index of the latest sample at or before the grid point
+    for t in range(start, end + 1, GRID_SECONDS):
+        while i + 1 < len(samples) and samples[i + 1][0] <= t:
+            i += 1
+        if i >= 0 and t - samples[i][0] <= hold_seconds:
+            out[t] = samples[i][1]
+    return out
 
 
 def purge_occupancy_before(conn: sqlite3.Connection, cutoff: datetime) -> int:

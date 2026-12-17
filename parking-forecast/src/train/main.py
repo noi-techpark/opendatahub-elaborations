@@ -83,7 +83,7 @@ def train_station(conn, s, holiday_map, weather_map, now: datetime, forest_cfg: 
     from_ts = features.truncate_to_step(from_ts)
     to_ts = now
 
-    raw_occ = occupancy.occupancy_map(conn, s.scode, from_ts, to_ts)
+    raw_occ = occupancy.occupancy_map(conn, s.scode, from_ts, to_ts, settings.OCCUPANCY_HOLD_SECONDS)
     occ = features.normalize(raw_occ, s.capacity)
 
     inputs = features.Inputs(

@@ -50,7 +50,6 @@ def main() -> None:
             client_secret=settings.ODH_CLIENT_SECRET,
             station_types=settings.STATION_TYPES,
             occupancy_type=settings.OCCUPANCY_DATA_TYPE,
-            occupancy_period=settings.OCCUPANCY_PERIOD,
         )
 
         log.info("fetching station metadata")

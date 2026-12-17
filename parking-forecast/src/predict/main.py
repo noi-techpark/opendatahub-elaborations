@@ -124,7 +124,7 @@ def predict_station(
         return null_forecast()
 
     try:
-        raw_occ = occupancy.occupancy_map(conn, s.scode, from_ts, cutoff)
+        raw_occ = occupancy.occupancy_map(conn, s.scode, from_ts, cutoff, settings.OCCUPANCY_HOLD_SECONDS)
     except Exception as e:
         log.error("loading occupancy history failed", extra={"scode": s.scode, "err": str(e)})
         return null_forecast()

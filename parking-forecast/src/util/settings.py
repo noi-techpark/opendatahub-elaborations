@@ -16,7 +16,9 @@ ODH_CLIENT_ID = os.getenv("ODH_CLIENT_ID", "")
 ODH_CLIENT_SECRET = os.getenv("ODH_CLIENT_SECRET", "")
 STATION_TYPES = [s for s in os.getenv("STATION_TYPES", "ParkingStation,ParkingSensor").split(",") if s]
 OCCUPANCY_DATA_TYPE = os.getenv("OCCUPANCY_DATA_TYPE", "occupied")
-OCCUPANCY_PERIOD = int(os.getenv("OCCUPANCY_PERIOD", "300"))
+# Stations report at different periods. A sample is held (forward-filled)
+# onto the 5-minute grid for at most this long before it counts as unknown.
+OCCUPANCY_HOLD_SECONDS = int(os.getenv("OCCUPANCY_HOLD_SECONDS", "7200"))
 
 # Tourism Open Data Hub API — weather + school/public holiday events
 TOURISM_API_BASE_URL = os.getenv("TOURISM_API_BASE_URL", "https://tourism.api.opendatahub.com/v1")

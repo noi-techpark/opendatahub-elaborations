@@ -117,14 +117,12 @@ class Client:
         client_secret: str,
         station_types: list[str],
         occupancy_type: str,
-        occupancy_period: int,
     ):
         self._base_url = base_url.rstrip("/")
         self._referer = referer
         self._auth = _Auth(token_url, client_id, client_secret) if client_id else None
         self._station_types = station_types
         self._occupancy_type = occupancy_type
-        self._occupancy_period = occupancy_period
 
     def _headers(self) -> dict[str, str]:
         headers = {"Accept": "application/json"}
@@ -145,7 +143,7 @@ class Client:
         """
         stationtypes = ",".join(self._station_types) if self._station_types else "*"
         path = f"/tree,node/{stationtypes}/{self._occupancy_type}/latest"
-        where = _where_and([_where_eq("sactive", "true"), _where_in("mperiod", [str(self._occupancy_period)])])
+        where = _where_eq("sactive", "true")
         body = self._get(path, {"where": where, "limit": "-1"})
 
         out: list[StationInfo] = []
@@ -175,10 +173,8 @@ class Client:
                 dt = (st.get("sdatatypes") or {}).get(self._occupancy_type)
                 if dt is not None:
                     for m in dt.get("tmeasurements", []):
-                        if int(m.get("mperiod", -1)) != self._occupancy_period:
-                            continue
                         ts = _parse_response_time(m.get("mvalidtime", ""))
-                        if ts is not None:
+                        if ts is not None and (info.last_occupancy_ts is None or ts > info.last_occupancy_ts):
                             info.last_occupancy_ts = ts
                 out.append(info)
         return out
@@ -197,7 +193,6 @@ class Client:
         where = _where_and(
             [
                 _where_eq("sactive", "true"),
-                _where_in("mperiod", [str(self._occupancy_period)]),
                 _where_in("scode", _escape_list(scodes)),
             ]
         )

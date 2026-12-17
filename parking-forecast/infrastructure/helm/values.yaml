@@ -45,7 +45,7 @@ env:
   ODH_CLIENT_ID: "el-parking-forcast"
   STATION_TYPES: "ParkingStation,ParkingSensor"
   OCCUPANCY_DATA_TYPE: "occupied"
-  OCCUPANCY_PERIOD: "300"
+  OCCUPANCY_HOLD_SECONDS: "7200"
 
   TOURISM_API_BASE_URL: "https://tourism.api.opendatahub.com/v1"
 

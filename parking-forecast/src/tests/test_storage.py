@@ -60,6 +60,42 @@ def test_occupancy_ingest_cursor_and_lookup(tmp_path: Path):
     assert last == base + timedelta(minutes=15)
 
 
+def test_occupancy_map_forward_fills_irregular_samples(tmp_path: Path):
+    conn = open_test_db(tmp_path)
+
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    occupancy.insert_occupancy(
+        conn,
+        "A",
+        [
+            occupancy.OccPoint(ts=base - timedelta(minutes=3), value=5),  # before the window, unaligned
+            occupancy.OccPoint(ts=base + timedelta(minutes=7), value=9),
+            occupancy.OccPoint(ts=base + timedelta(minutes=40), value=20),  # after a gap
+        ],
+    )
+
+    m = occupancy.occupancy_map(conn, "A", base, base + timedelta(minutes=45), hold_seconds=1200)
+    t = lambda minutes: int((base + timedelta(minutes=minutes)).timestamp())
+    assert m[t(0)] == 5  # carried in from before the window
+    assert m[t(5)] == 5
+    assert m[t(10)] == 9
+    assert m[t(25)] == 9  # 18 minutes old, still held
+    assert t(30) not in m  # 23 minutes old, timed out
+    assert t(35) not in m
+    assert m[t(40)] == 20
+    assert m[t(45)] == 20
+
+
+def test_occupancy_map_no_data_before_first_sample(tmp_path: Path):
+    conn = open_test_db(tmp_path)
+
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    occupancy.insert_occupancy(conn, "A", [occupancy.OccPoint(ts=base + timedelta(minutes=10), value=3)])
+
+    m = occupancy.occupancy_map(conn, "A", base, base + timedelta(minutes=15))
+    assert sorted(m) == [int((base + timedelta(minutes=x)).timestamp()) for x in (10, 15)]
+
+
 def test_purge_occupancy_before(tmp_path: Path):
     conn = open_test_db(tmp_path)
 
