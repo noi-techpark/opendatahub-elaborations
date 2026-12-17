@@ -10,9 +10,9 @@ envSecret:
   ODH_CLIENT_SECRET: ""  # injected by CI
 
 env:
-  ODH_TOKEN_URL: "https://auth.opendatahub.testingmachine.eu/auth/realms/noi/protocol/openid-connect/token"
-  TS_API_BASE_URL: "https://mobility.api.opendatahub.testingmachine.eu/v2"
-  TOURISM_API_BASE_URL: "https://tourism.api.opendatahub.testingmachine.eu/v1"
+  ODH_TOKEN_URL: "https://auth.opendatahub.com/auth/realms/noi/protocol/openid-connect/token"
+  TS_API_BASE_URL: "https://mobility.api.opendatahub.com/v2"
+  TOURISM_API_BASE_URL: "https://tourism.api.opendatahub.com/v1"
   LOG_LEVEL: "DEBUG"
 
 jobs:
