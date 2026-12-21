@@ -49,7 +49,7 @@ def test_computes_and_uploads_a_single_forecast_record_with_confidence(manager, 
     assert n == road_weather_model.ROAD_WEATHER_NUM_FORECASTS - 7
     (measure,) = connectors.road_weather_forecast.posted_measures
     assert measure.station.code == RW_STATION_CODE
-    assert measure.data_type.name.endswith("ROADCAST-RW_FORECAST")
+    assert measure.data_type.name.endswith("road-weather-forecast")
     assert measure.valid_time == RW_FORECAST_START  # the run, not the forecast steps
     assert measure.period == 1
     assert measure.provenance.provenance_id == "prov-new"

@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from common.data_model import RoadWeatherObservationMeasureCollection
-from common.data_model.roadcast import RoadCastClass, RoadCastForecast, RoadCastTypeClass
+from common.data_model.roadcast import RoadCastForecast
 from road_weather.manager._forecast import Forecast
 from road_weather.model import road_weather_model
 from road_weather.model.road_weather_model import RoadWeatherModel, RoadConditions
@@ -83,7 +83,6 @@ def test_forecast_entry_is_a_single_json_record_timestamped_with_the_forecast_st
     entry = RoadCastForecast(make_station(), RW_FORECAST_START, 1, steps).to_entry()
 
     assert entry.valid_time == RW_FORECAST_START
-    assert entry.roadcast_class == RoadCastClass.ROADCAST and entry.entry_class == RoadCastTypeClass.RW_FORECAST
     assert entry.entry_value["confidence"] == 1
     assert entry.entry_value["forecasts"][0] == {
         "time": "2024-08-27T22:20:00Z", "lead_minutes": 60, "condition": steps[0].condition,

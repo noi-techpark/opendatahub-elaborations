@@ -6,7 +6,6 @@ from __future__ import absolute_import, annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from enum import Enum
 from typing import Optional, List, Dict
 
 from common.data_model import Station
@@ -15,14 +14,8 @@ from common.data_model.entry import GenericEntry
 from common.settings import DATATYPE_PREFIX, PERIOD_1SEC
 
 
-class RoadCastClass(Enum):
-
-    ROADCAST = "ROADCAST"
-
-
-class RoadCastTypeClass(Enum):
-
-    RW_FORECAST = 'forecast'
+# name of the single json data type holding the whole road condition forecast of a model run
+ROAD_WEATHER_FORECAST_TYPE = "road-weather-forecast"
 
 
 @dataclass
@@ -39,17 +32,14 @@ class RoadCastStep:
 @dataclass
 class RoadCastEntry(GenericEntry):
 
-    def __init__(self, station: Station, valid_time: datetime, roadcast_class: RoadCastClass,
-                 entry_class: RoadCastTypeClass, entry_value: Optional[dict], period: Optional[int]):
+    def __init__(self, station: Station, valid_time: datetime, entry_value: Optional[dict], period: Optional[int]):
         super().__init__(station, valid_time, period)
-        self.entry_class = entry_class
-        self.roadcast_class = roadcast_class
         self.entry_value = entry_value
 
     def __str__(self):
         return (
-            f"station: {self.station.code}, valid_time: {self.valid_time}, roadcast_class: {self.roadcast_class.name}, "
-            f"entry_class: {self.entry_class}, entry_value: {self.entry_value}, period: {self.period}")
+            f"station: {self.station.code}, valid_time: {self.valid_time}, entry_value: {self.entry_value}, "
+            f"period: {self.period}")
 
 
 @dataclass
@@ -69,8 +59,6 @@ class RoadCastForecast:
         return RoadCastEntry(
             station=self.station,
             valid_time=self.forecast_start,
-            roadcast_class=RoadCastClass.ROADCAST,
-            entry_class=RoadCastTypeClass.RW_FORECAST,
             entry_value={
                 "confidence": self.conf_level,
                 "forecasts": [{
@@ -96,14 +84,8 @@ class RoadCastMeasure(Measure):
 
         :return: the data types specific for this measure
         """
-        data_types = []
-        for roadcast in RoadCastClass:
-            for roadcast_type in RoadCastTypeClass:
-                data_types.append(
-                    DataType(f"{DATATYPE_PREFIX}{roadcast.name}-{roadcast_type.name}",
-                             f"{roadcast.value} for {roadcast_type.value}: road condition forecast steps and confidence "
-                             f"level of a model run", "Roadcast", "-", {}))
-        return data_types
+        return [DataType(f"{DATATYPE_PREFIX}{ROAD_WEATHER_FORECAST_TYPE}",
+                         "Road condition forecast steps and confidence level of a model run", "Roadcast", "-", {})]
 
 
 @dataclass
@@ -128,8 +110,7 @@ class RoadCastMeasureCollection(MeasureCollection[RoadCastMeasure, Station]):
             if not filter_is_valid or (filter_is_valid and roadcast_entry.entry_value == 1):
                 roadcast_measures.append(RoadCastMeasure(
                     station=roadcast_entry.station,
-                    data_type=data_types_dict[
-                        f"{DATATYPE_PREFIX}{roadcast_entry.roadcast_class.name}-{roadcast_entry.entry_class.name}"],
+                    data_type=data_types_dict[f"{DATATYPE_PREFIX}{ROAD_WEATHER_FORECAST_TYPE}"],
                     provenance=provenance,
                     period=roadcast_entry.period,
                     transaction_time=None,
