@@ -162,3 +162,9 @@ def test_build_falls_back_to_latest_weather_for_future_days():
     inputs.latest_weather = ("2026-01-03", 9)
     _, ok = features.build(anchor + timedelta(days=1), anchor, inputs)
     assert not ok
+
+
+def test_export_horizons_cover_every_predicted_step():
+    h = features.export_horizons_minutes(48)
+    assert h[0] == 5 and h[-1] == 48 * 60
+    assert len(h) == 576

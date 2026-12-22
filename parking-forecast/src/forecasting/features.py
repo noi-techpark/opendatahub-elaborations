@@ -43,10 +43,15 @@ MEAN_7D_SPAN = 7 * 24 * 60 * 60
 LAG_1H_TOLERANCE = 3 * STEP_SECONDS  # how far from the exact lag a substitute sample may be
 LAG_LONG_TOLERANCE = 12 * STEP_SECONDS
 
-# Horizons train/main.py generates labeled rows for; predict/main.py evaluates
-# any horizon by varying IDX_HORIZON_MINUTES against a fixed anchor instead of
-# rolling recursively (see predict/main.py's doc for why).
-TRAINING_HORIZONS_MINUTES = [30, 60, 90, 120, 150, 180, 210, 240]
+def export_horizons_minutes(hours_to_predict: int) -> list[int]:
+    """Every horizon predict/main.py evaluates (one per STEP_SECONDS up to
+    hours_to_predict). train/main.py samples its labeled rows from exactly
+    this set, so no exported horizon is an extrapolation. predict/main.py
+    evaluates any horizon by varying IDX_HORIZON_MINUTES against a fixed
+    anchor instead of rolling recursively (see predict/main.py's doc for why).
+    """
+    step_min = STEP_SECONDS // 60
+    return list(range(step_min, hours_to_predict * 60 + 1, step_min))
 
 
 @dataclass

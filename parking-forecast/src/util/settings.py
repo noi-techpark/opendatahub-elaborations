@@ -38,6 +38,10 @@ FOREST_MAX_DEPTH = int(os.getenv("FOREST_MAX_DEPTH", "8"))
 FOREST_MIN_LEAF_SAMPLES = int(os.getenv("FOREST_MIN_LEAF_SAMPLES", "20"))
 FOREST_ROW_SUBSAMPLE = float(os.getenv("FOREST_ROW_SUBSAMPLE", "0.8"))
 FOREST_FEATURE_SUBSAMPLE = float(os.getenv("FOREST_FEATURE_SUBSAMPLE", "0.7"))
+# Every anchor could be paired with all 576 exported horizons, but that
+# multiplies the training rows ~70x; each anchor instead gets this many,
+# drawn at random from the exported horizons.
+TRAIN_HORIZONS_PER_ANCHOR = int(os.getenv("TRAIN_HORIZONS_PER_ANCHOR", "8"))
 MIN_TRAIN_ROWS = int(os.getenv("MIN_TRAIN_ROWS", "500"))
 MODEL_VERSION = os.getenv("MODEL_VERSION", "2.0")
 FOREST_LO_PERCENTILE = float(os.getenv("FOREST_LO_PERCENTILE", "0.1"))

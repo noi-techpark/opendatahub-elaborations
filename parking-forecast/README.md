@@ -56,7 +56,7 @@ earlier version stepped through the horizon one 5-minute tick at a time, feeding
 prediction back in as if it were a real observation for the next step's lags; a backtest against
 the live production model showed that compounding error past ~90 minutes out, ending up worse
 than the live model by 4 hours. Training the forest across a spread of horizons
-(`features.TRAINING_HORIZONS_MINUTES`) instead, with the horizon itself as an input feature,
+(drawn from every exported horizon, `features.export_horizons_minutes`) instead, with the horizon itself as an input feature,
 avoids that: predicting 4 hours out never depends on a 30-minute guess having been right (see
 `forecasting/features.py`'s and `predict/main.py`'s docstrings for the details).
 
