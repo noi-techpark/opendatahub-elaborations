@@ -50,7 +50,7 @@ def _round1(v: float | None) -> float | None:
 def write_result_json(
     path: str,
     forecast_start: datetime,
-    hours_to_predict: int,
+    periods_minutes: list[int],
     model_version: str,
     forecasts: list[StationForecast],
 ) -> None:
@@ -71,8 +71,8 @@ def write_result_json(
     doc = {
         "publish_timestamp": _fmt_with_micros(datetime.now(timezone.utc)),
         "forecast_start_timestamp": _fmt(forecast_start),
-        "forecast_period_seconds": 300,
-        "forecast_duration_hours": hours_to_predict,
+        "forecast_period_seconds": periods_minutes[1] * 60 - periods_minutes[0] * 60 if len(periods_minutes) > 1 else periods_minutes[0] * 60,
+        "forecast_duration_hours": max(periods_minutes) / 60,
         "model_version": model_version,
         "schema_version": "1.1",
         "timeseries": timeseries,

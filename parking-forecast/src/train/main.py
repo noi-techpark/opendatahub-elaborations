@@ -5,7 +5,7 @@
 """Fits one Random Forest per active station from the cached
 occupancy/holiday/weather history and persists it to SQLite. Every training
 row is "given what was known as of some anchor time, what was the occupancy
-H minutes later," for H drawn from every horizon predict exports (features.export_horizons_minutes) —
+H minutes later," for each horizon predict exports (features.forecast_horizons_minutes) —
 predict/main.py then evaluates any horizon directly from a fixed anchor,
 with no recursive rollout.
 
@@ -15,7 +15,6 @@ there's nothing to gain from also parallelizing across stations.
 """
 
 import logging
-import random
 from dataclasses import replace
 from datetime import datetime, timezone
 
@@ -94,9 +93,7 @@ def train_station(conn, s, holiday_map, weather_map, now: datetime, forest_cfg: 
         weather=weather_map,
     )
 
-    horizons = features.export_horizons_minutes(settings.HOURS_TO_PREDICT)
-    per_anchor = min(settings.TRAIN_HORIZONS_PER_ANCHOR, len(horizons))
-    rng = random.Random(forest_cfg.seed)
+    horizons = features.forecast_horizons_minutes(settings.FORECAST_PERIODS_MINUTES)
 
     x_rows: list[list[float]] = []
     y_rows: list[float] = []
@@ -104,7 +101,7 @@ def train_station(conn, s, holiday_map, weather_map, now: datetime, forest_cfg: 
     anchor_unix = int(from_ts.timestamp())
     while anchor_unix <= to_unix:
         anchor = datetime.fromtimestamp(anchor_unix, tz=timezone.utc)
-        for h in rng.sample(horizons, per_anchor):
+        for h in horizons:
             target_unix = anchor_unix + h * 60
             if target_unix > to_unix:
                 continue  # no label for a horizon that hasn't happened yet

@@ -62,10 +62,9 @@ env:
   FOREST_FEATURE_SUBSAMPLE: "0.7"
   FOREST_LO_PERCENTILE: "0.1"
   FOREST_HI_PERCENTILE: "0.9"
-  TRAIN_HORIZONS_PER_ANCHOR: "8"
   MIN_TRAIN_ROWS: "500"
   MODEL_VERSION: "2.0"
-  HOURS_TO_PREDICT: "48"
+  FORECAST_PERIODS_MINUTES: "30,60,90,120,150,180,210,240"
 
 # CronJob definitions — defined per environment in test.yaml / prod.yaml.
 # Expected keys: ingest, train, predict (see templates/cronjob.yaml).

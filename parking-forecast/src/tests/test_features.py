@@ -164,7 +164,6 @@ def test_build_falls_back_to_latest_weather_for_future_days():
     assert not ok
 
 
-def test_export_horizons_cover_every_predicted_step():
-    h = features.export_horizons_minutes(48)
-    assert h[0] == 5 and h[-1] == 48 * 60
-    assert len(h) == 576
+def test_forecast_horizons_count_from_forecast_start():
+    # forecast_start is one step after the anchor, so period 30 is 35 minutes out
+    assert features.forecast_horizons_minutes([30, 240]) == [35, 245]

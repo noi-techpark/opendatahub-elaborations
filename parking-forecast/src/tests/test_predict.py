@@ -46,7 +46,7 @@ def _holidays_and_weather(cutoff: datetime):
 
 def test_predict_station_produces_full_horizon_and_handles_missing_model(tmp_path: Path):
     cutoff = datetime(2026, 1, 8, 12, 0, 0, tzinfo=timezone.utc)
-    horizon_steps = 12  # 1 hour at 5-minute steps
+    horizons = features.forecast_horizons_minutes([30, 60, 90])
 
     holidays, weather = _holidays_and_weather(cutoff)
     from_ts = cutoff - timedelta(days=8)
@@ -58,11 +58,11 @@ def test_predict_station_produces_full_horizon_and_handles_missing_model(tmp_pat
     stations.upsert_stations(conn, [station_a, station_c])
     _seed_history(conn, "A", station_a.capacity, cutoff)
 
-    fc_a = predict_station(conn, station_a, constant_forest(0.4), holidays, weather, from_ts, cutoff, horizon_steps, 0.1, 0.9)
-    fc_c = predict_station(conn, station_c, None, holidays, weather, from_ts, cutoff, horizon_steps, 0.1, 0.9)  # no trained model
+    fc_a = predict_station(conn, station_a, constant_forest(0.4), holidays, weather, from_ts, cutoff, horizons, 0.1, 0.9)
+    fc_c = predict_station(conn, station_c, None, holidays, weather, from_ts, cutoff, horizons, 0.1, 0.9)  # no trained model
 
-    assert len(fc_a.points) == horizon_steps
-    assert len(fc_c.points) == horizon_steps
+    assert len(fc_a.points) == len(horizons)
+    assert len(fc_c.points) == len(horizons)
 
     for p in fc_a.points:
         assert p.mean is not None
@@ -76,7 +76,7 @@ def test_predict_station_produces_full_horizon_and_handles_missing_model(tmp_pat
 
 def test_predict_station_horizons_are_independent(tmp_path: Path):
     """A direct-horizon model carries no state between steps: the forecast
-    for the first hour must be identical whether or not later, longer
+    for the first periods must be identical whether or not later, longer
     horizons are also requested — a recursive rollout would fail this, since
     a longer requested horizon means more compounding by the time you reach
     any given step.
@@ -92,8 +92,8 @@ def test_predict_station_horizons_are_independent(tmp_path: Path):
 
     model = constant_forest(0.4)
 
-    full = predict_station(conn, station, model, holidays, weather, from_ts, cutoff, 48, 0.1, 0.9)  # 4h at 5-min steps
-    short = predict_station(conn, station, model, holidays, weather, from_ts, cutoff, 12, 0.1, 0.9)  # 1h at 5-min steps
+    full = predict_station(conn, station, model, holidays, weather, from_ts, cutoff, features.forecast_horizons_minutes([30, 60, 90, 120]), 0.1, 0.9)
+    short = predict_station(conn, station, model, holidays, weather, from_ts, cutoff, features.forecast_horizons_minutes([30, 60]), 0.1, 0.9)
 
     for i in range(len(short.points)):
         assert full.points[i].mean == short.points[i].mean

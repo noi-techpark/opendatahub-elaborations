@@ -17,7 +17,7 @@ def test_write_result_json_matches_documented_schema(tmp_path: Path):
     resultjson.write_result_json(
         str(path),
         start,
-        48,
+        [30, 60],
         "2.0",
         [
             resultjson.StationForecast(
@@ -44,7 +44,8 @@ def test_write_result_json_matches_documented_schema(tmp_path: Path):
         assert key in doc
 
     assert doc["forecast_start_timestamp"] == "2026-01-08 10:05:00+00:00"
-    assert doc["forecast_period_seconds"] == 300
+    assert doc["forecast_period_seconds"] == 1800
+    assert doc["forecast_duration_hours"] == 1.0
 
     points = doc["timeseries"]["STATION1"]
     assert len(points) == 2

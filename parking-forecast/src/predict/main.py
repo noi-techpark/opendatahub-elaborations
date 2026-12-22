@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Evaluates every station's forest directly, once per forecast step,
+"""Evaluates every station's forest directly, once per forecast period,
 anchored on the same cutoff (the most recent real observation) each time,
 then writes the legacy result.json.
 
@@ -41,10 +41,10 @@ def main() -> None:
         weather_map = reference.all_weather(conn)
 
         cutoff = features.truncate_to_step(datetime.now(timezone.utc) - PREDICT_SAFETY_MARGIN)
-        horizon_steps = settings.HOURS_TO_PREDICT * 60 // (features.STEP_SECONDS // 60)
+        horizons = features.forecast_horizons_minutes(settings.FORECAST_PERIODS_MINUTES)
         from_ts = cutoff - HISTORY_BUFFER
 
-        log.info("forecast window", extra={"cutoff": cutoff, "horizonSteps": horizon_steps})
+        log.info("forecast window", extra={"cutoff": cutoff, "horizonsMinutes": horizons})
 
         loaded_models = load_models(conn, active_stations)
         no_model = [s.scode for s in active_stations if s.scode not in loaded_models]
@@ -63,7 +63,7 @@ def main() -> None:
                 weather_map,
                 from_ts,
                 cutoff,
-                horizon_steps,
+                horizons,
                 settings.FOREST_LO_PERCENTILE,
                 settings.FOREST_HI_PERCENTILE,
             )
@@ -85,7 +85,7 @@ def main() -> None:
             resultjson.write_result_json(
                 settings.RESULT_JSON_PATH,
                 cutoff + timedelta(seconds=features.STEP_SECONDS),
-                settings.HOURS_TO_PREDICT,
+                settings.FORECAST_PERIODS_MINUTES,
                 settings.MODEL_VERSION,
                 forecasts,
             )
@@ -106,7 +106,7 @@ def predict_station(
     weather_map: dict,
     from_ts: datetime,
     cutoff: datetime,
-    horizon_steps: int,
+    horizons_minutes: list[int],
     lo_pct: float,
     hi_pct: float,
 ) -> resultjson.StationForecast:
@@ -115,8 +115,7 @@ def predict_station(
 
     def null_forecast() -> resultjson.StationForecast:
         fc.points = [
-            resultjson.Point(ts=cutoff + timedelta(seconds=step * features.STEP_SECONDS))
-            for step in range(1, horizon_steps + 1)
+            resultjson.Point(ts=cutoff + timedelta(minutes=h)) for h in horizons_minutes
         ]
         return fc
 
@@ -134,8 +133,8 @@ def predict_station(
 
     inputs = features.Inputs(occupancy=occ, mean_7d=mean_7d, holidays=holiday_map, weather=weather_map)
 
-    for step in range(1, horizon_steps + 1):
-        ts = cutoff + timedelta(seconds=step * features.STEP_SECONDS)
+    for h in horizons_minutes:
+        ts = cutoff + timedelta(minutes=h)
 
         row, ok = features.build(ts, cutoff, inputs)
         if not ok:

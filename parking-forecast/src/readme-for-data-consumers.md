@@ -19,8 +19,9 @@ The occupancy time series can be queried using an open API
 
 STA takes this data and computes a forecast once an hour.
 New forecast are available ~ 12 minutes past the hour each hour from 3:00
-to 23:00 UTC. The forecasts start 5 minutes past the hour with a 5-minute
-resolution and span 48 hours.
+to 23:00 UTC. The forecast start timestamp is 5 minutes past the hour; each station has
+eight points, at start + 30, 60, ... 240 minutes (the periods published as
+`parking-forecast-30` ... `parking-forecast-240`).
 
 The latest forecast is available in JSON format from:
 
@@ -35,9 +36,9 @@ publish_timestamp            timestamp when this forecast was published (string)
 forecast_start_timestamp     timestamp of first predicted data point  (string),
                              e.g. "2022-01-20 10:05:00+00:00"
                              
-forecast_period_seconds      timeseries resolution in seconds (number), currently always 300
+forecast_period_seconds      spacing of the timeseries points in seconds (number), currently always 1800
 
-forecast_duration_hours      timeseries total length in hours (number), currently always 48
+forecast_duration_hours      time of the last point after the start in hours (number), currently always 4
 
 model_version                version of forcasting model (string), currently "1.1"
 
