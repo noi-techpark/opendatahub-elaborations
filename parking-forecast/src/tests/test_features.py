@@ -139,3 +139,26 @@ def test_build_still_requires_recent_observations():
     inputs.occupancy.pop(int(anchor.timestamp()))
     _, ok = features.build(anchor, anchor, inputs)
     assert not ok
+
+
+def test_build_falls_back_to_latest_weather_for_future_days():
+    anchor = datetime(2026, 1, 1, 12, tzinfo=timezone.utc)
+    occ = {int(anchor.timestamp()) - k * features.STEP_SECONDS: 0.5 for k in range(0, 3000)}
+    holidays = {d: DayInfo(is_school=False, is_holiday=False) for d in ("2026-01-01", "2026-01-02", "2026-01-03")}
+    inputs = features.Inputs(
+        occupancy=occ,
+        mean_7d={int(anchor.timestamp()): 0.5},
+        holidays=holidays,
+        weather={"2025-12-31": 3, "2026-01-01": 7},
+    )
+
+    row, ok = features.build(anchor + timedelta(days=1), anchor, inputs)
+    assert ok
+    assert row[features.IDX_WEATHER] == 7
+
+    # a gap in the middle of known history is not papered over
+    inputs.weather.pop("2026-01-01")
+    inputs.weather["2026-01-03"] = 9
+    inputs.latest_weather = ("2026-01-03", 9)
+    _, ok = features.build(anchor + timedelta(days=1), anchor, inputs)
+    assert not ok

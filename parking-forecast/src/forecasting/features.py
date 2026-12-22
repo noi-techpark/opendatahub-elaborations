@@ -11,7 +11,7 @@ per-station fit scale to many more stations.
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from storage.reference import DayInfo
@@ -59,6 +59,14 @@ class Inputs:
     mean_7d: dict[int, float]
     holidays: dict[str, DayInfo]
     weather: dict[str, int]
+    # (date, symbol) of the newest known weather day; the source only
+    # publishes the current day, so later dates fall back to it.
+    latest_weather: tuple[str, int] | None = field(init=False, default=None)
+
+    def __post_init__(self):
+        if self.weather:
+            d = max(self.weather)
+            self.latest_weather = (d, self.weather[d])
 
 
 def truncate_to_step(dt: datetime) -> datetime:
@@ -125,6 +133,8 @@ def build(target: datetime, anchor: datetime, inputs: Inputs) -> tuple[list[floa
     x[IDX_IS_SCHOOL] = float(day.is_school)
 
     symbol = inputs.weather.get(date_key)
+    if symbol is None and inputs.latest_weather is not None and date_key > inputs.latest_weather[0]:
+        symbol = inputs.latest_weather[1]
     if symbol is None:
         return x, False
     x[IDX_WEATHER] = float(symbol)
